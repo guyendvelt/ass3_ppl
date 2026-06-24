@@ -1,0 +1,242 @@
+============================================================
+ Part 1: Theoretical Questions
+============================================================
+
+
+------------------------------------------------------------
+ Question 1.1
+------------------------------------------------------------
+
+Statement 1:
+   {f:(T1 -> T2), g:(T1 -> T2), a: T1} |- (f (g a)) : T2
+
+   Answer: FALSE
+
+   - a : T1  and  g : (T1 -> T2),  so  (g a) : T2.
+   - f : (T1 -> T2) expects an argument of type T1, but here it
+     is applied to (g a), which has type T2.
+   - T1 and T2 are distinct type variables, so the application
+     (f (g a)) is ill-typed. It would only typecheck if T1 = T2.
+
+
+Statement 2:
+   {f:(T1 * T2 -> T3)} |- (lambda (x) (f x y)) : (T2 -> T3)
+
+   Answer: FALSE  (for two reasons)
+
+   1. y is a free variable. It does not appear in the type
+      environment, so the body (f x y) cannot be typed at all
+      (there is no binding for y).
+
+   2. Even ignoring that: in the body (f x y), x is the FIRST
+      argument of f, so x : T1. A lambda has type
+      (type-of-parameter -> type-of-body), which here is
+      (T1 -> T3), not (T2 -> T3). These differ unless T1 = T2.
+
+
+Statement 3:
+   {f:(T1 * T2 -> T3), y: T2} |- (lambda (x) (f x y)) : (T1 -> T3)
+
+   Answer: TRUE
+   - In the body (f x y), f expects (T1 * T2): the first
+     argument x must be T1, and the second argument y must be T2.
+   - y : T2 is provided by the environment, so x : T1.
+   - The body (f x y) : T3, so the lambda has type (T1 -> T3).
+
+
+------------------------------------------------------------
+ Question 1.2
+------------------------------------------------------------
+
+============================================================
+ Expression 1:
+   (lambda (f1 g1 x1 y1) (f1 (g1 y1 x1) (g1 x1 y1)))
+============================================================
+
+(i) Pool of fresh type variables (one per sub-expression):
+
+   (lambda (f1 g1 x1 y1) (f1 (g1 y1 x1) (g1 x1 y1))) : T1
+   (f1 (g1 y1 x1) (g1 x1 y1))                        : T2
+   (g1 y1 x1)                                        : T3
+   (g1 x1 y1)                                        : T4
+   f1                                                : T5
+   g1                                                : T6
+   x1                                                : T7
+   y1                                                : T8
+
+(ii) Equations (first stage):
+
+   T1 = (T5 * T6 * T7 * T8 -> T2)     [lambda]
+   T5 = (T3 * T4 -> T2)               [app  (f1 (g1 y1 x1) (g1 x1 y1))]
+   T6 = (T8 * T7 -> T3)               [app  (g1 y1 x1)]
+   T6 = (T7 * T8 -> T4)               [app  (g1 x1 y1)]
+
+(iii) Result: SUCCESS.
+
+   The two equations for T6 force:
+      (T8 * T7 -> T3) = (T7 * T8 -> T4)   =>   T7 = T8,  T3 = T4
+
+   No conflict arises. Final substitution
+   (T2, T3, T7 remain as free type variables):
+
+      T1 := ((T3 * T3 -> T2) * (T7 * T7 -> T3) * T7 * T7 -> T2)
+      T4 := T3
+      T5 := (T3 * T3 -> T2)
+      T6 := (T7 * T7 -> T3)
+      T8 := T7
+
+
+============================================================
+ Expression 2:
+   ((lambda (f1) (lambda (x1) (f1 x1 x1))) (lambda (y1) y1))
+============================================================
+
+(i) Pool of fresh type variables (one per sub-expression):
+
+   ((lambda (f1) (lambda (x1) (f1 x1 x1))) (lambda (y1) y1)) : T1
+   (lambda (f1) (lambda (x1) (f1 x1 x1)))                    : T2
+   (lambda (x1) (f1 x1 x1))                                  : T3
+   (f1 x1 x1)                                                : T4
+   (lambda (y1) y1)                                          : T5
+   f1                                                        : T6
+   x1                                                        : T7
+   y1                                                        : T8
+
+(ii) Equations (first stage):
+
+   T2 = (T5 -> T1)            [app  (... (lambda (y1) y1))]
+   T2 = (T6 -> T3)            [lambda  (lambda (f1) ...)]
+   T3 = (T7 -> T4)            [lambda  (lambda (x1) ...)]
+   T6 = (T7 * T7 -> T4)       [app  (f1 x1 x1)]
+   T5 = (T8 -> T8)            [lambda  (lambda (y1) y1)]
+
+(iii) Result: FAILURE.
+
+   The two equations for T2 give:
+      (T5 -> T1) = (T6 -> T3)   =>   T5 = T6,  T1 = T3
+
+   Then T5 = T6 combines the remaining definitions of T5 and T6:
+      T5 = (T8 -> T8)           (identity: a 1-argument procedure)
+      T6 = (T7 * T7 -> T4)      (f1 is called with 2 arguments)
+
+   so the algorithm must solve:
+      [ (T8 -> T8) = (T7 * T7 -> T4) ]
+
+   This is an ARITY MISMATCH: a procedure type with one parameter
+   cannot be unified with a procedure type with two parameters.
+   (f1 is bound to the identity (lambda (y1) y1), which takes one
+   argument, but is used as (f1 x1 x1) with two arguments.)
+
+
+============================================================
+ Expression 3:
+   ((lambda (f1) (lambda (x1) ((f1 x1) x1))) (lambda (y1) y1))
+============================================================
+
+(i) Pool of fresh type variables (one per sub-expression):
+
+   ((lambda (f1) (lambda (x1) ((f1 x1) x1))) (lambda (y1) y1)) : T1
+   (lambda (f1) (lambda (x1) ((f1 x1) x1)))                    : T2
+   (lambda (x1) ((f1 x1) x1))                                  : T3
+   ((f1 x1) x1)                                                : T4
+   (f1 x1)                                                     : T5
+   (lambda (y1) y1)                                            : T6
+   f1                                                          : T7
+   x1                                                          : T8
+   y1                                                          : T9
+
+(ii) Equations (first stage):
+
+   T2 = (T6 -> T1)            [app  (... (lambda (y1) y1))]
+   T2 = (T7 -> T3)            [lambda  (lambda (f1) ...)]
+   T3 = (T8 -> T4)            [lambda  (lambda (x1) ...)]
+   T5 = (T8 -> T4)            [app  ((f1 x1) x1)]
+   T7 = (T8 -> T5)            [app  (f1 x1)]
+   T6 = (T9 -> T9)            [lambda  (lambda (y1) y1)]
+
+(iii) Result: FAILURE.
+
+   The two equations for T2 give:
+      (T6 -> T1) = (T7 -> T3)   =>   T6 = T7,  T1 = T3
+
+   Then T6 = T7 combines:
+      T6 = (T9 -> T9)
+      T7 = (T8 -> T5)
+   so:  (T8 -> T5) = (T9 -> T9)   =>   T8 = T9,  T5 = T9
+
+   Substituting T8 = T9 and T5 = T9 into  T5 = (T8 -> T4)  gives:
+      [ T9 = (T9 -> T4) ]
+
+   This is an OCCURS-CHECK failure: T9 appears inside the type it
+   must equal, producing a circular (infinite) type. It cannot be
+   unified. (This is the self-application (x1 x1): after f1 is the
+   identity, ((f1 x1) x1) reduces to applying x1 to itself.)
+
+
+------------------------------------------------------------
+ Question 1.3  (Sum Types)
+------------------------------------------------------------
+
+Expression:
+   (lambda (f) (f (right (lambda (s) (f (left s))))))
+
+Sum-type constraint rules used:
+   (left  E) : T_E  + T_fresh     i.e.  T(left E)  = T_E + T
+   (right E) : T_fresh + T_E      i.e.  T(right E) = T + T_E
+   and two sum types unify component-wise:
+      (A + B) = (C + D)   =>   A = C ,  B = D
+
+(i) Pool of fresh type variables (one per sub-expression):
+
+   (lambda (f) (f (right (lambda (s) (f (left s)))))) : T1
+   (f (right (lambda (s) (f (left s)))))              : T2
+   (right (lambda (s) (f (left s))))                  : T3
+   (lambda (s) (f (left s)))                          : T4
+   (f (left s))                                       : T5
+   (left s)                                           : T6
+   f                                                  : T7
+   s                                                  : T8
+
+(ii) Equations (first stage):
+
+   T1 = (T7 -> T2)          [lambda  (lambda (f) ...)]
+   T7 = (T3 -> T2)          [app     (f (right ...))]
+   T3 = T9 + T4             [right   (right (lambda (s) ...))]   (T9 fresh)
+   T4 = (T8 -> T5)          [lambda  (lambda (s) ...)]
+   T7 = (T6 -> T5)          [app     (f (left s))]
+   T6 = T8 + T10            [left    (left s)]                   (T10 fresh)
+
+(iii) Result: SUCCESS.
+
+   The variable f is used in two applications, so its type T7 must
+   satisfy both:
+      T7 = (T3 -> T2)   and   T7 = (T6 -> T5)
+   Unifying these arrow types:
+      (T3 -> T2) = (T6 -> T5)   =>   T3 = T6 ,  T2 = T5
+
+   T3 = T6 unifies the two sum types (component-wise):
+      (T9 + T4) = (T8 + T10)    =>   T9 = T8 ,  T4 = T10
+
+   With T4 = (T8 -> T5) and T4 = T10 we get T10 = (T8 -> T5).
+
+   No error occurs:
+   - No CONFLICT (no clash like Number = (.. -> ..)).
+   - No ARITY MISMATCH.
+   - No OCCURS-CHECK failure: f's domain is the FINITE sum type
+     (T8 + (T8 -> T5)); f's own type ((T8 + (T8 -> T5)) -> T5) does
+     not appear inside it, so no circular type is created.
+
+   Final substitution (T5 and T8 remain as free type variables):
+
+      T1  := (((T8 + (T8 -> T5)) -> T5) -> T5)
+      T2  := T5
+      T3  := (T8 + (T8 -> T5))
+      T4  := (T8 -> T5)
+      T6  := (T8 + (T8 -> T5))
+      T7  := ((T8 + (T8 -> T5)) -> T5)
+      T9  := T8
+      T10 := (T8 -> T5)
+
+   So the whole expression is well-typed with:
+      (lambda (f) (f (right (lambda (s) (f (left s)))))) :
+         (((T8 + (T8 -> T5)) -> T5) -> T5)
